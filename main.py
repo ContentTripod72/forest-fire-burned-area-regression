@@ -108,3 +108,17 @@ plt.tight_layout()
 plt.savefig(PLOTS_DIR / "eda_xy_map.png", dpi=150)
 plt.close()
 print("Saved eda_xy_map.png")
+
+
+#step 3 preprocessing 
+
+#seperate features from target 
+X = df.drop(columns=["area", "log_area"])
+y_log = df["log_area"]
+y_raw = df["area"]
+
+#one-hot encode month and day columns
+X = pd.get_dummies(X, columns=["month", "day"], dtype=int)
+
+print ("\nFeature matrix shape:", X.shape)
+print("Columns:\n", list(X.columns))
