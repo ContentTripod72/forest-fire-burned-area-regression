@@ -1,4 +1,4 @@
-#Step 1 loading in the data
+#step 1 loading in the data
 from pathlib import Path
 
 import numpy as np
@@ -21,7 +21,9 @@ print("\nSummary statistics:\n", df.describe().T)
 zero_count = (df["area"] == 0).sum()
 print(f"\nFires with area = 0: {zero_count} of {len(df)} ({zero_count / len(df):.1%})")
 
-#Step 2 Exploratory Data Analysis (EDA)
+#----------------------------------------------
+
+#step 2 Exploratory Data Analysis (EDA)
 
 import matplotlib
 matplotlib.use("Agg")
@@ -50,7 +52,7 @@ axes[1].set_title("burned area (hectares)")
 axes[1].set_xlabel("area (ha)")
 axes[1].set_ylabel("Number of Fires")
 
-# panel 3: log area histogram
+#panel 3: log area histogram
 axes[2].hist(df["log_area"], bins=30, color="darkorange")
 axes[2].set_title("Burned Area after ln(area + 1)")
 axes[2].set_xlabel("ln(area + 1)")
@@ -61,7 +63,7 @@ plt.savefig(PLOTS_DIR / "eda_target_distribution.png", dpi=150)
 plt.close()
 print("Saved eda_target_distribution.png")
 
-# plot 2: fires and burned area by month and day
+#plot 2: fires and burned area by month and day
 month_stats = df.groupby("month")["log_area"].agg(["count", "mean"]).reindex(Month_Order, fill_value=0)
 day_stats = df.groupby("day")["log_area"].agg(["count", "mean"]).reindex(Day_Order, fill_value=0)
 
@@ -83,7 +85,7 @@ plt.close()
 print("\nFires and mean ln(area + 1) by month:\n", month_stats.round(2))
 print("\nFires and mean ln(area + 1) by day:\n", day_stats.round(2))
 
-# plot 3: where fires happen in the park (X, Y grid)
+#plot 3: where fires happen in the park (X, Y grid)
 count_grid = df.pivot_table(index="Y", columns="X", values="area", aggfunc="count").reindex(
     index=range(1, 10), columns=range(1, 10))
 mean_grid = df.pivot_table(index="Y", columns="X", values="log_area", aggfunc="mean").reindex(
@@ -109,10 +111,10 @@ plt.savefig(PLOTS_DIR / "eda_xy_map.png", dpi=150)
 plt.close()
 print("Saved eda_xy_map.png")
 
+#------------------------------------------------
 
 #step 3 preprocessing 
 
-#seperate features from target 
 X = df.drop(columns=["area", "log_area"])
 y_log = df["log_area"]
 y_raw = df["area"]
@@ -125,7 +127,7 @@ print("Columns:\n", list(X.columns))
 
 from sklearn.model_selection import train_test_split
 
-#grouping the fires by size so that the two sets get a mix
+#grouping the fires by size
 size_bins = pd.cut(y_log, bins=[-1, 0, 1, 2, 3, np.inf], labels=False)
 print("\n Fires per size bin:\n", size_bins.value_counts().sort_index())
 
@@ -140,7 +142,7 @@ print("\nTrain shape:", X_train.shape, " Test shape:", X_test.shape)
 print(f"Zero-area share train: {(y_train_raw == 0).mean():.1%}  test: {(y_test_raw == 0).mean():.1%}")
 print(f"Largest fire train: {y_train_raw.max():.2f} ha  test: {y_test_raw.max():.2f} ha")
 
-
+#------------------------------------------------
 
 #step 4 baseline models
 
@@ -172,6 +174,7 @@ print(f"\nTrain mean area: {y_train_raw.mean():.2f} ha   Train median area: {y_t
 results_df = pd.DataFrame(results).set_index("model")
 print("\nTest-set scores:\n", results_df.round(3))
 
+#------------------------------------------------
 
 #step 5 cross-validation
 
@@ -186,3 +189,139 @@ print("\n5-fold CV on the training set:")
 for fold, (train_idx, val_idx) in enumerate(cv_splits, start=1):
     val_zero_share = (y_train_raw.iloc[val_idx] == 0).mean()
     print(f"  Fold {fold}: train {len(train_idx)}  validate {len(val_idx)}  zero-area share {val_zero_share:.1%}")
+
+#------------------------------------------------
+
+#step 6 random forest regression
+import time
+from sklearn.dummy import DummyRegressor
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.model_selection import GridSearchCV, cross_val_score
+
+# CV baseline: always predict the training folds mean of ln(area+1)
+dummy_scores = cross_val_score(DummyRegressor(strategy="mean"), X_train, y_train_log,
+                               cv=cv_splits, scoring="neg_root_mean_squared_error")
+cv_baseline_rmse = -dummy_scores.mean()
+print(f"\nCV baseline RMSE (log scale): {cv_baseline_rmse:.4f}")
+
+rf_param_grid = {
+    "n_estimators": [100, 300, 500],
+    "max_depth": [None, 3, 5, 10],
+    "min_samples_leaf": [1, 5, 10, 20],
+}
+
+rf_search = GridSearchCV(
+    estimator=RandomForestRegressor(random_state=RANDOM_STATE),
+    param_grid=rf_param_grid,
+    scoring="neg_root_mean_squared_error",
+    cv=cv_splits,
+    return_train_score=True,
+    n_jobs=-1,
+)
+
+start = time.time()
+rf_search.fit(X_train, y_train_log)
+print(f"Random Forest grid search took {time.time() - start:.1f} seconds")
+
+print("Best RF parameters:", rf_search.best_params_)
+print(f"Best RF CV RMSE (log scale): {-rf_search.best_score_:.4f}")
+
+
+#rf tuning plots
+rf_cv = pd.DataFrame(rf_search.cv_results_)
+rf_cv["val_rmse"] = -rf_cv["mean_test_score"]
+rf_cv["train_rmse"] = -rf_cv["mean_train_score"]
+rf_cv["depth_label"] = rf_cv["param_max_depth"].apply(lambda d: "None" if pd.isna(d) else str(int(d)))
+
+depth_labels = ["3", "5", "10", "None"]
+best_rf = rf_search.best_params_
+
+fig, axes = plt.subplots(1, 2, figsize=(14, 5))
+
+#panel 1: max_depth x min_samples_leaf (n_estimators fixed at best)
+subset = rf_cv[rf_cv["param_n_estimators"] == best_rf["n_estimators"]]
+for leaf in rf_param_grid["min_samples_leaf"]:
+    rows = subset[subset["param_min_samples_leaf"] == leaf].set_index("depth_label").reindex(depth_labels)
+    line, = axes[0].plot(depth_labels, rows["val_rmse"], marker="o", label=f"leaf={leaf} validation")
+    axes[0].plot(depth_labels, rows["train_rmse"], marker="o", linestyle="--", color=line.get_color(), alpha=0.5)
+axes[0].plot([], [], linestyle="--", color="gray", label="dashed = train")
+axes[0].axhline(cv_baseline_rmse, color="black", linestyle=":", label="CV baseline (mean)")
+axes[0].set_title(f"RF: max_depth and min_samples_leaf (n_estimators={best_rf['n_estimators']})")
+axes[0].set_xlabel("max_depth")
+axes[0].set_ylabel("RMSE (log scale)")
+axes[0].legend(fontsize=8)
+
+#panel 2: n_estimators (depth and leaf fixed at best)
+best_depth_label = "None" if best_rf["max_depth"] is None else str(best_rf["max_depth"])
+subset = rf_cv[(rf_cv["depth_label"] == best_depth_label) &
+               (rf_cv["param_min_samples_leaf"] == best_rf["min_samples_leaf"])].sort_values("param_n_estimators")
+axes[1].plot(subset["param_n_estimators"], subset["val_rmse"], marker="o", label="validation")
+axes[1].plot(subset["param_n_estimators"], subset["train_rmse"], marker="o", linestyle="--", label="train")
+axes[1].axhline(cv_baseline_rmse, color="black", linestyle=":", label="CV baseline (mean)")
+axes[1].set_title(f"RF: n_estimators (max_depth={best_depth_label}, leaf={best_rf['min_samples_leaf']})")
+axes[1].set_xlabel("n_estimators")
+axes[1].set_ylabel("RMSE (log scale)")
+axes[1].legend(fontsize=8)
+
+plt.tight_layout()
+plt.savefig(PLOTS_DIR / "rf_tuning.png", dpi=150)
+plt.close()
+print("Saved rf_tuning.png")
+
+#----------------------------------------------------
+
+#step 7 random forest results
+rf_best = rf_search.best_estimator_
+
+rf_train_pred = np.expm1(rf_best.predict(X_train))
+rf_test_pred = np.expm1(rf_best.predict(X_test))
+
+rf_train_scores = score("Random Forest (train)", y_train_raw, rf_train_pred)
+rf_test_scores = score("Random Forest", y_test_raw, rf_test_pred)
+results.append(rf_test_scores)
+
+print("\nRandom Forest train vs test:\n",
+      pd.DataFrame([rf_train_scores, rf_test_scores]).set_index("model").round(3))
+print(f"RF test predictions range: {rf_test_pred.min():.2f} to {rf_test_pred.max():.2f} ha")
+
+#predicted vs actual (log scale)
+fig, ax = plt.subplots(figsize=(6, 6))
+ax.scatter(np.log1p(y_test_raw), np.log1p(np.clip(rf_test_pred, 0, None)), alpha=0.6, color="forestgreen")
+lim = [0, np.log1p(y_test_raw).max() * 1.05]
+ax.plot(lim, lim, linestyle="--", color="gray", label="perfect prediction")
+ax.set_xlabel("Actual ln(area + 1)")
+ax.set_ylabel("Predicted ln(area + 1)")
+ax.set_title("Random Forest: predicted vs actual (test set)")
+ax.legend()
+plt.tight_layout()
+plt.savefig(PLOTS_DIR / "rf_pred_vs_actual.png", dpi=150)
+plt.close()
+print("Saved rf_pred_vs_actual.png")
+
+#----------------------------------------------------
+
+#step 8 gradient boosting tuning
+from sklearn.ensemble import GradientBoostingRegressor
+
+gb_param_grid = {
+    "n_estimators": [50, 100, 200, 300, 500],
+    "learning_rate": [0.01, 0.05, 0.1],
+    "max_depth": [1, 2, 3, 5],
+}
+
+gb_search = GridSearchCV(
+    estimator=GradientBoostingRegressor(random_state=RANDOM_STATE),
+    param_grid=gb_param_grid,
+    scoring="neg_root_mean_squared_error",
+    cv=cv_splits,
+    return_train_score=True,
+    n_jobs=-1,
+)
+
+start = time.time()
+gb_search.fit(X_train, y_train_log)
+print(f"\nGradient Boosting grid search took {time.time() - start:.1f} seconds")
+
+print("Best GB parameters:", gb_search.best_params_)
+print(f"Best GB CV RMSE (log scale): {-gb_search.best_score_:.4f}")
+print(f"CV baseline RMSE (log scale): {cv_baseline_rmse:.4f}")
