@@ -325,3 +325,73 @@ print(f"\nGradient Boosting grid search took {time.time() - start:.1f} seconds")
 print("Best GB parameters:", gb_search.best_params_)
 print(f"Best GB CV RMSE (log scale): {-gb_search.best_score_:.4f}")
 print(f"CV baseline RMSE (log scale): {cv_baseline_rmse:.4f}")
+
+#gb tuning plots
+gb_cv = pd.DataFrame(gb_search.cv_results_)
+gb_cv["val_rmse"] = -gb_cv["mean_test_score"]
+gb_cv["train_rmse"] = -gb_cv["mean_train_score"]
+best_gb = gb_search.best_params_
+
+fig, axes = plt.subplots(1, 2, figsize=(14, 5))
+
+#panel 1: n_estimators x learning_rate (max_depth fixed at best)
+subset = gb_cv[gb_cv["param_max_depth"] == best_gb["max_depth"]]
+for lr in gb_param_grid["learning_rate"]:
+    rows = subset[subset["param_learning_rate"] == lr].sort_values("param_n_estimators")
+    line, = axes[0].plot(rows["param_n_estimators"], rows["val_rmse"], marker="o", label=f"lr={lr} validation")
+    axes[0].plot(rows["param_n_estimators"], rows["train_rmse"], marker="o", linestyle="--", color=line.get_color(), alpha=0.5)
+axes[0].plot([], [], linestyle="--", color="gray", label="dashed = train")
+axes[0].axhline(cv_baseline_rmse, color="black", linestyle=":", label="CV baseline (mean)")
+axes[0].set_title(f"GB: n_estimators and learning_rate (max_depth={best_gb['max_depth']})")
+axes[0].set_xlabel("n_estimators")
+axes[0].set_ylabel("RMSE (log scale)")
+axes[0].legend(fontsize=8)
+
+#panel 2: max_depth x learning_rate (n_estimators fixed at best)
+subset = gb_cv[gb_cv["param_n_estimators"] == best_gb["n_estimators"]]
+for lr in gb_param_grid["learning_rate"]:
+    rows = subset[subset["param_learning_rate"] == lr].sort_values("param_max_depth")
+    line, = axes[1].plot(rows["param_max_depth"], rows["val_rmse"], marker="o", label=f"lr={lr} validation")
+    axes[1].plot(rows["param_max_depth"], rows["train_rmse"], marker="o", linestyle="--", color=line.get_color(), alpha=0.5)
+axes[1].plot([], [], linestyle="--", color="gray", label="dashed = train")
+axes[1].axhline(cv_baseline_rmse, color="black", linestyle=":", label="CV baseline (mean)")
+axes[1].set_title(f"GB: max_depth and learning_rate (n_estimators={best_gb['n_estimators']})")
+axes[1].set_xlabel("max_depth")
+axes[1].set_xticks(gb_param_grid["max_depth"])
+axes[1].set_ylabel("RMSE (log scale)")
+axes[1].legend(fontsize=8)
+
+plt.tight_layout()
+plt.savefig(PLOTS_DIR / "gb_tuning.png", dpi=150)
+plt.close()
+print("Saved gb_tuning.png")
+
+#----------------------------------------------------
+
+#step 9 gradient boosting results
+gb_best = gb_search.best_estimator_
+
+gb_train_pred = np.expm1(gb_best.predict(X_train))
+gb_test_pred = np.expm1(gb_best.predict(X_test))
+
+gb_train_scores = score("Gradient Boosting (train)", y_train_raw, gb_train_pred)
+gb_test_scores = score("Gradient Boosting", y_test_raw, gb_test_pred)
+results.append(gb_test_scores)
+
+print("\nGradient Boosting train vs test:\n",
+      pd.DataFrame([gb_train_scores, gb_test_scores]).set_index("model").round(3))
+print(f"GB test predictions range: {gb_test_pred.min():.2f} to {gb_test_pred.max():.2f} ha")
+
+#predicted vs actual (log scale)
+fig, ax = plt.subplots(figsize=(6, 6))
+ax.scatter(np.log1p(y_test_raw), np.log1p(np.clip(gb_test_pred, 0, None)), alpha=0.6, color="steelblue")
+lim = [0, np.log1p(y_test_raw).max() * 1.05]
+ax.plot(lim, lim, linestyle="--", color="gray", label="perfect prediction")
+ax.set_xlabel("Actual ln(area + 1)")
+ax.set_ylabel("Predicted ln(area + 1)")
+ax.set_title("Gradient Boosting: predicted vs actual (test set)")
+ax.legend()
+plt.tight_layout()
+plt.savefig(PLOTS_DIR / "gb_pred_vs_actual.png", dpi=150)
+plt.close()
+print("Saved gb_pred_vs_actual.png")
