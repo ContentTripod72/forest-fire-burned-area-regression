@@ -395,3 +395,33 @@ plt.tight_layout()
 plt.savefig(PLOTS_DIR / "gb_pred_vs_actual.png", dpi=150)
 plt.close()
 print("Saved gb_pred_vs_actual.png")
+
+#----------------------------------------------------
+
+#step 10 model comparison
+RESULTS_DIR = BASE_DIR / "results"
+RESULTS_DIR.mkdir(exist_ok=True)
+
+comparison = pd.DataFrame(results).set_index("model")
+print("\nFinal comparison (test set, lower is better except R2):\n", comparison.round(3))
+comparison.round(4).to_csv(RESULTS_DIR / "model_comparison.csv")
+print("Saved results/model_comparison.csv")
+
+#bar chart: three metrics, one panel each
+metrics = [("MAE_ha", "MAE (hectares)"), ("RMSE_ha", "RMSE (hectares)"), ("RMSE_log", "RMSE (log scale)")]
+colors = ["gray", "silver", "forestgreen", "steelblue"]
+
+fig, axes = plt.subplots(1, 3, figsize=(15, 5))
+for ax, (col, title) in zip(axes, metrics):
+    bars = ax.bar(range(len(comparison)), comparison[col], color=colors)
+    ax.set_xticks(range(len(comparison)))
+    ax.set_xticklabels([m.replace("Baseline: ", "Base: ").replace(" ", "\n", 1) for m in comparison.index], fontsize=8)
+    ax.set_title(title)
+    for bar, v in zip(bars, comparison[col]):
+        ax.text(bar.get_x() + bar.get_width() / 2, v, f"{v:.2f}", ha="center", va="bottom", fontsize=9)
+    ax.set_ylim(0, comparison[col].max() * 1.15)
+fig.suptitle("Test-set error by model (lower is better)")
+plt.tight_layout()
+plt.savefig(PLOTS_DIR / "model_comparison.png", dpi=150)
+plt.close()
+print("Saved model_comparison.png")
