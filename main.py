@@ -165,9 +165,13 @@ def score(name, y_true_raw, y_pred_raw):
 mean_pred = np.full(len(y_test_raw), y_train_raw.mean())
 median_pred = np.full(len(y_test_raw), y_train_raw.median())
 
+#fair baseline for the log scale: predict the training mean of ln(area + 1)
+log_mean_pred = np.full(len(y_test_raw), np.expm1(y_train_log.mean()))
+
 results = [
     score("Baseline: mean", y_test_raw, mean_pred),
     score("Baseline: median", y_test_raw, median_pred),
+    score("Baseline: log-mean", y_test_raw, log_mean_pred),
 ]
 
 print(f"\nTrain mean area: {y_train_raw.mean():.2f} ha   Train median area: {y_train_raw.median():.2f} ha")
@@ -415,7 +419,7 @@ print("Saved results/train_vs_test.csv")
 
 #bar chart: three metrics, one panel each
 metrics = [("MAE_ha", "MAE (hectares)"), ("RMSE_ha", "RMSE (hectares)"), ("RMSE_log", "RMSE (log scale)")]
-colors = ["gray", "silver", "forestgreen", "steelblue"]
+colors = ["gray", "silver","darkgray", "forestgreen", "steelblue"]
 
 fig, axes = plt.subplots(1, 3, figsize=(15, 5))
 for ax, (col, title) in zip(axes, metrics):
