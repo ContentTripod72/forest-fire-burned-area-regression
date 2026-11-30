@@ -28,7 +28,7 @@ About 48% of fires (247 of 517) have a burned area of exactly 0, and the rest ar
 2. **Preprocessing:** the target is transformed with ln(area + 1) for training, month and day are one-hot encoded (29 features), and no scaling is applied because both models are tree-based. Predictions are converted back to hectares before scoring.
 3. **Split:** 80/20 train/test (413 / 104), stratified on five fire-size bins so both sets get a similar mix of zero, small, and large fires.
 4. **Tuning:** grid search with stratified 5-fold cross-validation on the training set only, scored by RMSE on the log scale. The test set is never used for tuning.
-5.5. **Evaluation:** MAE, RMSE, and R² on the held-out test set, in hectares and on the log scale, against baselines that predict the training-set mean or median. MAE is easy to read in hectares and is less affected by the few huge fires. RMSE punishes large misses more heavily. R² shows whether a model explains more variation than just predicting the mean. The log-scale versions are included because hectare metrics are dominated by a handful of extreme fires, so they say little about typical fires.
+5. **Evaluation:** MAE, RMSE, and R² on the held-out test set, in hectares and on the log scale, against baselines that predict the training-set mean or median. MAE is easy to read in hectares and is less affected by the few huge fires. RMSE punishes large misses more heavily. R² shows whether a model explains more variation than just predicting the mean. The log-scale versions are included because hectare metrics are dominated by a handful of extreme fires, so they say little about typical fires.
 
 ## Results
 
