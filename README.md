@@ -2,7 +2,7 @@
 
 Predicting how many hectares a forest fire burns from weather and fire-index data, comparing a random forest and a gradient boosting regressor against simple mean/median baselines.
 
-Summarized: this is a hard prediction problem. Both tuned models beat the baselines on the log scale, but neither beats them in hectares, and neither explains much of the variation in fire size. The project's value is in the full, leak-free pipeline and in an honest evaluation of that result.
+Summarized: this is a hard prediction problem. Both tuned models beat the hectare-based mean and median baselines on the log scale, but neither beats a baseline that predicts the training-set mean of ln(area + 1), and neither beats the simple baselines in hectares. Neither explains much of the variation in fire size. The project's value is in the full, leak-free pipeline and in an honest evaluation of that result.
 
 ## Motivation
 
@@ -28,7 +28,7 @@ About 48% of fires (247 of 517) have a burned area of exactly 0, and the rest ar
 2. **Preprocessing:** the target is transformed with ln(area + 1) for training, month and day are one-hot encoded (29 features), and no scaling is applied because both models are tree-based. Predictions are converted back to hectares before scoring.
 3. **Split:** 80/20 train/test (413 / 104), stratified on five fire-size bins so both sets get a similar mix of zero, small, and large fires.
 4. **Tuning:** grid search with stratified 5-fold cross-validation on the training set only, scored by RMSE on the log scale. The test set is never used for tuning.
-5. **Evaluation:** MAE, RMSE, and R² on the held-out test set, in hectares and on the log scale, against baselines that predict the training-set mean or median. MAE is easy to read in hectares and is less affected by the few huge fires. RMSE punishes large misses more heavily. R² shows whether a model explains more variation than just predicting the mean. The log-scale versions are included because hectare metrics are dominated by a handful of extreme fires, so they say little about typical fires.
+5. **Evaluation:** MAE, RMSE, and R² on the held-out test set, in hectares and on the log scale, against three baselines: the training-set mean and median in hectares, and the training mean of ln(area + 1), which is the fair baseline for the log scale. MAE is easy to read in hectares and is less affected by the few huge fires. RMSE punishes large misses more heavily. R² shows whether a model explains more variation than just predicting the mean. The log-scale versions are included because hectare metrics are dominated by a handful of extreme fires, so they say little about typical fires.
 
 ## Results
 
@@ -37,16 +37,17 @@ Tuned settings:
 - **Random Forest:** `n_estimators=500`, `max_depth=3`, `min_samples_leaf=10`
 - **Gradient Boosting:** `n_estimators=200`, `learning_rate=0.01`, `max_depth=1`
 
-Cross-validated RMSE (log scale): baseline 1.3689, Random Forest 1.3682, Gradient Boosting 1.3571.
+Cross-validated RMSE (log scale): baseline (training mean of ln(area + 1)) 1.3689, Random Forest 1.3682, Gradient Boosting 1.3571.
 
 Test set (104 fires):
 
 | Model | MAE (ha) | RMSE (ha) | R² (ha) | MAE (log) | RMSE (log) | R² (log) |
 |---|---|---|---|---|---|---|
-| Baseline: mean | 19.564 | **40.380** | -0.002 | 1.876 | 2.078 | -0.943 |
-| Baseline: median | **14.136** | 42.586 | -0.114 | 1.147 | 1.663 | -0.245 |
+| Baseline: mean (ha) | 19.564 | **40.380** | -0.002 | 1.876 | 2.078 | -0.943 |
+| Baseline: median (ha) | **14.136** | 42.586 | -0.114 | 1.147 | 1.663 | -0.245 |
+| Baseline: log-mean | 14.268 | 42.135 | -0.091 | 1.200 | **1.491** | **-0.001** |
 | Random Forest | 14.399 | 42.147 | -0.091 | 1.218 | 1.535 | -0.061 |
-| Gradient Boosting | 14.283 | 42.159 | -0.092 | 1.203 | **1.507** | **-0.023** |
+| Gradient Boosting | 14.283 | 42.159 | -0.092 | 1.203 | 1.507 | -0.023 |
 
 Train vs test (the gap shows how much each model overfits):
 
@@ -64,7 +65,8 @@ Train RMSE in hectares is higher than test only because the 1090.84 ha fire is i
 ### What Does It Show
 
 - **In hectares, no model beats the baselines.** The mean baseline has the lowest RMSE and the median baseline has the lowest MAE. The original paper reported the same thing for RMSE.
-- **On the log scale, both models beat both baselines**, with Gradient Boosting lowest. The gap between the two models is small, and with only 104 test fires I would not claim one is better.
+- **On the log scale, the models beat the hectare-based baselines but not a fair log-scale baseline.** Predicting the training mean of ln(area + 1) gets a test RMSE (log) of 1.491, lower than Gradient Boosting (1.507) and Random Forest (1.535). The three are close, and with only 104 test fires I would not rank them.
+- **Cross-validation and the test set disagree slightly.** In cross-validation, Gradient Boosting edged the same baseline (1.3571 vs 1.3689), but on the held-out test set it did not. Differences this small could easily be noise, though I did not test that.
 - **The models explain very little.** Test R^2 on the log scale is about zero, and predictions fall in a narrow band (Random Forest: 0.84 to 6.14 ha; Gradient Boosting: 1.27 to 4.41 ha) even though actual fires range up to 212.88 ha in the test set.
 - **Tuning favored shallow, heavily regularized models.** Deeper trees and faster learning fit the training data much better but did worse on validation data (see the tuning plots), so the data seems to hold little reliable signal for these features.
 - **One extreme fire dominates RMSE in hectares.** The largest fire (1090.84 ha) landed in the training set, which is why train RMSE in hectares is higher than test RMSE.
