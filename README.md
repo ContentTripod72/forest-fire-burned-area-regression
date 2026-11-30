@@ -1,6 +1,6 @@
 # Forest Fire Burned-Area Regression
 
-Predicting how many hectares a forest fire burns from weather and fire-index data, comparing a random fores fire and a gradient boosting regressor against simple mean/median baselines.
+Predicting how many hectares a forest fire burns from weather and fire-index data, comparing a random forest and a gradient boosting regressor against simple mean/median baselines.
 
 Summarized: this is a hard prediction problem. Both tuned models beat the baselines on the log scale, but neither beats them in hectares, and neither explains much of the variation in fire size. The project's value is in the full, leak-free pipeline and in an honest evaluation of that result.
 
@@ -55,7 +55,7 @@ Test set (104 fires):
 - **In hectares, no model beats the baselines.** The mean baseline has the lowest RMSE and the median baseline has the lowest MAE. The original paper reported the same thing for RMSE.
 - **On the log scale, both models beat both baselines**, with Gradient Boosting lowest. The gap between the two models is small, and with only 104 test fires I would not claim one is better.
 - **The models explain very little.** Test R^2 on the log scale is about zero, and predictions fall in a narrow band (Random Forest: 0.84 to 6.14 ha; Gradient Boosting: 1.27 to 4.41 ha) even though actual fires range up to 212.88 ha in the test set.
-- **Tuning chose the simplest models in the grid.** Deeper trees and faster learning fit the training data much better but did worse on validation data (see the tuning plots), so the data seems to hold little reliable signal for these features.
+- **Tuning favored shallow, heavily regularized models.** Deeper trees and faster learning fit the training data much better but did worse on validation data (see the tuning plots), so the data seems to hold little reliable signal for these features.
 - **One extreme fire dominates RMSE in hectares.** The largest fire (1090.84 ha) landed in the training set, which is why train RMSE in hectares is higher than test RMSE.
 
 ![Random Forest tuning](plots/rf_tuning.png)

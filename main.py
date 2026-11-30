@@ -407,6 +407,12 @@ print("\nFinal comparison (test set, lower is better except R2):\n", comparison.
 comparison.round(4).to_csv(RESULTS_DIR / "model_comparison.csv")
 print("Saved results/model_comparison.csv")
 
+#train vs test scores for both models
+train_vs_test = pd.DataFrame([rf_train_scores, rf_test_scores, gb_train_scores, gb_test_scores]).set_index("model")
+print("\nTrain vs test (both models):\n", train_vs_test.round(3))
+train_vs_test.round(4).to_csv(RESULTS_DIR / "train_vs_test.csv")
+print("Saved results/train_vs_test.csv")
+
 #bar chart: three metrics, one panel each
 metrics = [("MAE_ha", "MAE (hectares)"), ("RMSE_ha", "RMSE (hectares)"), ("RMSE_log", "RMSE (log scale)")]
 colors = ["gray", "silver", "forestgreen", "steelblue"]
