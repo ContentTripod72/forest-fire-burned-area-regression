@@ -122,3 +122,67 @@ X = pd.get_dummies(X, columns=["month", "day"], dtype=int)
 
 print ("\nFeature matrix shape:", X.shape)
 print("Columns:\n", list(X.columns))
+
+from sklearn.model_selection import train_test_split
+
+#grouping the fires by size so that the two sets get a mix
+size_bins = pd.cut(y_log, bins=[-1, 0, 1, 2, 3, np.inf], labels=False)
+print("\n Fires per size bin:\n", size_bins.value_counts().sort_index())
+
+X_train, X_test, y_train_log, y_test_log, y_train_raw, y_test_raw = train_test_split(
+    X, y_log, y_raw,
+    test_size=0.2,
+    random_state=RANDOM_STATE,
+    stratify=size_bins
+)
+
+print("\nTrain shape:", X_train.shape, " Test shape:", X_test.shape)
+print(f"Zero-area share train: {(y_train_raw == 0).mean():.1%}  test: {(y_test_raw == 0).mean():.1%}")
+print(f"Largest fire train: {y_train_raw.max():.2f} ha  test: {y_test_raw.max():.2f} ha")
+
+
+
+#step 4 baseline models
+
+from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+
+def score(name, y_true_raw, y_pred_raw):
+    y_pred_raw = np.clip(y_pred_raw, 0, None)
+    y_true_log = np.log1p(y_true_raw)
+    y_pred_log = np.log1p(y_pred_raw)
+    return {
+        "model": name,
+        "MAE_ha": mean_absolute_error(y_true_raw, y_pred_raw),
+        "RMSE_ha": np.sqrt(mean_squared_error(y_true_raw, y_pred_raw)),
+        "R2_ha": r2_score(y_true_raw, y_pred_raw),
+        "MAE_log": mean_absolute_error(y_true_log, y_pred_log),
+        "RMSE_log": np.sqrt(mean_squared_error(y_true_log, y_pred_log)),
+        "R2_log": r2_score(y_true_log, y_pred_log),
+    }
+
+mean_pred = np.full(len(y_test_raw), y_train_raw.mean())
+median_pred = np.full(len(y_test_raw), y_train_raw.median())
+
+results = [
+    score("Baseline: mean", y_test_raw, mean_pred),
+    score("Baseline: median", y_test_raw, median_pred),
+]
+
+print(f"\nTrain mean area: {y_train_raw.mean():.2f} ha   Train median area: {y_train_raw.median():.2f} ha")
+results_df = pd.DataFrame(results).set_index("model")
+print("\nTest-set scores:\n", results_df.round(3))
+
+
+#step 5 cross-validation
+
+from sklearn.model_selection import StratifiedKFold
+
+train_bins = size_bins.loc[X_train.index]
+
+skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=RANDOM_STATE)
+cv_splits = list(skf.split(X_train, train_bins))
+
+print("\n5-fold CV on the training set:")
+for fold, (train_idx, val_idx) in enumerate(cv_splits, start=1):
+    val_zero_share = (y_train_raw.iloc[val_idx] == 0).mean()
+    print(f"  Fold {fold}: train {len(train_idx)}  validate {len(val_idx)}  zero-area share {val_zero_share:.1%}")
