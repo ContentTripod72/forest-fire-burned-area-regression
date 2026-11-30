@@ -28,7 +28,7 @@ About 48% of fires (247 of 517) have a burned area of exactly 0, and the rest ar
 2. **Preprocessing:** the target is transformed with ln(area + 1) for training, month and day are one-hot encoded (29 features), and no scaling is applied because both models are tree-based. Predictions are converted back to hectares before scoring.
 3. **Split:** 80/20 train/test (413 / 104), stratified on five fire-size bins so both sets get a similar mix of zero, small, and large fires.
 4. **Tuning:** grid search with stratified 5-fold cross-validation on the training set only, scored by RMSE on the log scale. The test set is never used for tuning.
-5. **Evaluation:** MAE, RMSE, and R² on the held-out test set, in hectares and on the log scale, against baselines that predict the training-set mean or median.
+5.5. **Evaluation:** MAE, RMSE, and R² on the held-out test set, in hectares and on the log scale, against baselines that predict the training-set mean or median. MAE is easy to read in hectares and is less affected by the few huge fires. RMSE punishes large misses more heavily. R² shows whether a model explains more variation than just predicting the mean. The log-scale versions are included because hectare metrics are dominated by a handful of extreme fires, so they say little about typical fires.
 
 ## Results
 
@@ -47,6 +47,17 @@ Test set (104 fires):
 | Baseline: median | **14.136** | 42.586 | -0.114 | 1.147 | 1.663 | -0.245 |
 | Random Forest | 14.399 | 42.147 | -0.091 | 1.218 | 1.535 | -0.061 |
 | Gradient Boosting | 14.283 | 42.159 | -0.092 | 1.203 | **1.507** | **-0.023** |
+
+Train vs test (the gap shows how much each model overfits):
+
+| Model | MAE (ha) | RMSE (ha) | R² (ha) | MAE (log) | RMSE (log) | R² (log) |
+|---|---|---|---|---|---|---|
+| Random Forest (train) | 12.359 | 68.664 | -0.013 | 1.055 | 1.271 | 0.142 |
+| Random Forest (test) | 14.399 | 42.147 | -0.091 | 1.218 | 1.535 | -0.061 |
+| Gradient Boosting (train) | 12.515 | 68.946 | -0.022 | 1.104 | 1.332 | 0.058 |
+| Gradient Boosting (test) | 14.283 | 42.159 | -0.092 | 1.203 | 1.507 | -0.023 |
+
+Train RMSE in hectares is higher than test only because the 1090.84 ha fire is in the training set (the largest test fire is 212.88 ha). On the log scale, both models score a little better on train than on test, but the gap is small because the tuned models are shallow.
 
 ![Model comparison](plots/model_comparison.png)
 
@@ -93,6 +104,7 @@ data/forestfires.csv        dataset
 main.py                     full pipeline (EDA, preprocessing, tuning, evaluation)
 plots/                      all generated figures
 results/model_comparison.csv  final test-set metrics
+results/train_vs_test.csv   train and test metrics for both models
 requirements.txt            dependencies
 ```
 
