@@ -110,6 +110,9 @@ results/train_vs_test.csv   train and test metrics for both models
 requirements.txt            dependencies
 ```
 
+## AI Usage
+I used Ai to debug my code as well as well as check my logic when writing some functions of code. At the end I used it to grade myself and it caught grammar errors and some small bugs.
+
 ## Reference
 
 Cortez, P. and Morais, A. (2007). "Forest Fires." UCI Machine Learning Repository. https://doi.org/10.24432/C5D88D
